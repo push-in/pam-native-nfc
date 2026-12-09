@@ -1,7 +1,7 @@
 # Changelog
 
 
-## Unreleased
+## 0.2.2 - 2026-12-09
 
 - Security: the README writes `https://example.com` to the NFC tag instead of `pam.dev`, a domain
   the project does not own and anyone could register; users copied that URI onto tags. The
