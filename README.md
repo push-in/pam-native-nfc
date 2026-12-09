@@ -44,7 +44,7 @@ $nfc->availability(function (NfcAvailability $availability) use ($nfc): void {
     }
 });
 
-$nfc->write(NdefRecord::uri('https://pam.dev'), fn (bool $ok, ?string $error) => null);
+$nfc->write(NdefRecord::uri('https://example.com'), fn (bool $ok, ?string $error) => null);
 
 $nfc->poll(function (array $events): void {
     foreach ($events as $event) { /** @var NfcEvent $event */
