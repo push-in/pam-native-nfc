@@ -1,5 +1,13 @@
 # Changelog
 
+
+## Unreleased
+
+- Security: the README writes `https://example.com` to the NFC tag instead of `pam.dev`, a domain
+  the project does not own and anyone could register; users copied that URI onto tags. The
+  package contracts fail when a tracked file outside the changelogs names that domain again, and
+  a failing contract now exits non-zero (it printed FAIL and exited 0).
+
 ## 0.2.1 - 2026-12-08
 
 - Installs with PAM Native 1.x: `pushinbr/pam-native` accepts `^0.8 || ^0.9 || ^0.10 || ^1.0`,
