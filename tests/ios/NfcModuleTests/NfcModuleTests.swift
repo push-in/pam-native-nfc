@@ -197,6 +197,88 @@ final class NfcModuleTests: XCTestCase {
         XCTAssertEqual(try poll().map(\.kind), [])
     }
 
+    func testAWriteRequestedWhileAReadIsInFlightNeverWritesTheTagBeingRead() throws {
+        try call("beginRead", ["prompt": .text("Read")])
+        let tag = FakeTag(status: .readWrite, capacity: 128, message: NFCNDEFMessage(records: [uriRecord("read.example")]))
+        tag.holdRead = true
+        module.detected([tag], on: sessions[0])
+        wait(for: [tag.readRequested], timeout: 5)
+
+        try call("write", ["prompt": .text("Write"), "recordsJson": .text(#"[{"tnf":1,"typeBase64":"VQ==","idBase64":"","payloadBase64":"BA=="}]"#)])
+        tag.releaseRead()
+
+        XCTAssertEqual(sessions.count, 2)
+        XCTAssertEqual(sessions[0].invalidations, 1)
+        XCTAssertTrue(tag.written.isEmpty)
+        XCTAssertEqual(try poll().map(\.kind), [])
+
+        let target = FakeTag(status: .readWrite, capacity: 128)
+        try detect(target, on: sessions[1])
+        XCTAssertEqual(target.written.count, 1)
+        XCTAssertEqual(target.reads, 0)
+        XCTAssertEqual(try poll().map(\.kind), [2])
+    }
+
+    func testAStatusQueryFailureIsAnErrorForReadsAndWrites() throws {
+        let failure = NFCReaderError(.readerTransceiveErrorTagConnectionLost)
+        try call("beginRead", ["prompt": .text("Read")])
+        let readTag = FakeTag(status: .readWrite, capacity: 128, message: NFCNDEFMessage(records: [uriRecord("q.example")]))
+        readTag.queryError = failure
+        try detect(readTag, on: sessions[0])
+
+        try call("write", ["prompt": .text("Write"), "recordsJson": .text(#"[{"tnf":1,"typeBase64":"VQ==","idBase64":"","payloadBase64":"BA=="}]"#)])
+        let writeTag = FakeTag(status: .readWrite, capacity: 128)
+        writeTag.queryError = failure
+        try detect(writeTag, on: sessions[1])
+
+        let events = try poll()
+        XCTAssertEqual(events.map(\.kind), [4, 4])
+        XCTAssertEqual(events.map(\.message), [failure.localizedDescription, failure.localizedDescription])
+        XCTAssertEqual(readTag.reads, 0)
+        XCTAssertTrue(writeTag.written.isEmpty)
+    }
+
+    func testAFailedWriteIsAnErrorAndARetryWritesTheSameMessage() throws {
+        let json = #"[{"tnf":1,"typeBase64":"VQ==","idBase64":"","payloadBase64":"BGV4YW1wbGUuY29t"}]"#
+        try call("write", ["prompt": .text("Write"), "recordsJson": .text(json)])
+        let tag = FakeTag(status: .readWrite, capacity: 128)
+        tag.writeError = NFCReaderError(.readerTransceiveErrorTagConnectionLost)
+        try detect(tag, on: sessions[0])
+        module.invalidated(sessions[0], error: NFCReaderError(.readerSessionInvalidationErrorUserCanceled))
+
+        try call("write", ["prompt": .text("Again"), "recordsJson": .text(json)])
+        tag.writeError = nil
+        try detect(tag, on: sessions[1])
+
+        let events = try poll()
+        XCTAssertEqual(events.map(\.kind), [4, 2])
+        XCTAssertEqual(events[0].message, NFCReaderError(.readerTransceiveErrorTagConnectionLost).localizedDescription)
+        XCTAssertEqual(tag.written.count, 1)
+    }
+
+    func testADetectionWithoutTagsKeepsTheSessionOpen() throws {
+        try call("beginRead", ["prompt": .text("Read")])
+        module.detected([], on: sessions[0])
+        try detect(FakeTag(status: .readOnly, capacity: 0, message: NFCNDEFMessage(records: [uriRecord("d.example")])), on: sessions[0])
+
+        XCTAssertEqual(try poll().map(\.kind), [1])
+        XCTAssertEqual(sessions[0].invalidations, 1)
+    }
+
+    func testOnlyTheFirstOfSeveralTagsIsRead() throws {
+        try call("beginRead", ["prompt": .text("Read")])
+        let first = FakeTag(status: .readWrite, capacity: 128, message: NFCNDEFMessage(records: [uriRecord("first.example")]))
+        let second = FakeTag(status: .readWrite, capacity: 128, message: NFCNDEFMessage(records: [uriRecord("second.example")]))
+        let ended = sessions[0].expectInvalidation()
+        module.detected([first, second], on: sessions[0])
+        wait(for: [ended], timeout: 5)
+
+        let events = try poll()
+        XCTAssertEqual(events.map(\.kind), [1])
+        XCTAssertEqual(try records(events[0]).map(\.payload), [[0x04] + Array("first.example".utf8)])
+        XCTAssertEqual(second.reads, 0)
+    }
+
     // MARK: - Helpers
 
     private func detect(_ tag: FakeTag, on session: FakeSession) throws {
@@ -305,6 +387,8 @@ private final class FakeTag: NfcTagLink {
     let capacity: Int
     var storedMessage: NFCNDEFMessage?
     var readError: Error?
+    var queryError: Error?
+    var writeError: Error?
     var holdRead = false
     let readRequested = XCTestExpectation(description: "read requested")
     private var heldRead: (() -> Void)?
@@ -320,8 +404,8 @@ private final class FakeTag: NfcTagLink {
 
     func queryNDEFStatus(completion: @escaping (NFCNDEFStatus, Int, Error?) -> Void) {
         queries += 1
-        let status = status, capacity = capacity
-        callbacks.async { completion(status, capacity, nil) }
+        let status = status, capacity = capacity, error = queryError
+        callbacks.async { completion(status, capacity, error) }
     }
 
     func readNDEF(completion: @escaping (NFCNDEFMessage?, Error?) -> Void) {
@@ -341,7 +425,8 @@ private final class FakeTag: NfcTagLink {
     }
 
     func writeNDEF(_ message: NFCNDEFMessage, completion: @escaping (Error?) -> Void) {
-        written.append(message)
-        callbacks.async { completion(nil) }
+        let error = writeError
+        if error == nil { written.append(message) }
+        callbacks.async { completion(error) }
     }
 }
