@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.3 - Unreleased
+
+- iOS: `beginRead()` delivers `TagDiscovered`. The module implemented both
+  `readerSession(_:didDetectNDEFs:)` and `readerSession(_:didDetect:)`, and CoreNFC calls only
+  the second when both exist, so every read ended in `Error` ("Tag is read-only or has
+  insufficient capacity."). Reads now go through `didDetect` with `readNDEF`, as writes do; a
+  formatted tag that holds no message reads as no records, as on Android, and a tag without NDEF
+  support reports "Tag does not support NDEF.".
+- iOS: a session's late callbacks no longer act on the next one. The result of a tag operation
+  that finishes after `cancel()` or a new `beginRead()`/`write()` is dropped, and the end of a
+  replaced session no longer clears the new one (a later `cancel()` then left the sheet open).
+- iOS: the Swift module compiles for iOS 15.0 and its session flow runs under XCTest on a
+  simulator in CI (`tests/ios/run.sh`), with test doubles for the CoreNFC session and tag.
 
 ## 0.2.2 - 2026-12-09
 

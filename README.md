@@ -57,6 +57,8 @@ $nfc->poll(function (array $events): void {
 
 Only one NFC session may be active at a time. iOS presents the system NFC sheet and requires the NFC capability in the signing profile. Android uses reader mode and requires a foreground Activity. The queue is bounded to 128 events. NDEF payloads are limited to 1 MiB in PHP before reaching native code; the physical tag's capacity is checked at write time.
 
+Each session ends after one tag: a read emits `TagDiscovered` (with no records for a formatted tag that holds no message), a write emits `WriteCompleted`, and a failure emits `Error`. A tag without NDEF support is an `Error` on both platforms. Starting a new read or write ends the session in progress without an event. On iOS, closing the system sheet ends the session without an event, and the sheet's own timeout emits an `Error`.
+
 <a id="platform-support"></a>
 ## <picture><img src=".github/assets/icons/grid.svg" width="22" height="22" alt=""></picture> Platform support
 
@@ -128,6 +130,7 @@ Platform SDKs, credentials, entitlements, physical hardware and store configurat
 - [Plugin and native capability model](https://pamphp.com/native/plugins/)
 - [PAM documentation](https://pamphp.com/introduction/)
 - [Changelog](CHANGELOG.md)
+- Tests: `php -d auto_prepend_file=vendor/autoload.php tests/run.php` for the PHP contracts; on macOS, `tests/ios/run.sh vendor/pushinbr/pam-native/ios` builds the Swift module for iOS 15 and runs its tests on a simulator
 - [Report an issue](https://github.com/push-in/pam-native-nfc/issues): security vulnerabilities go through the repository security policy or GitHub private vulnerability reporting, not a public issue
 
 <a id="pam-ecosystem"></a>
