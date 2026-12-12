@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.3 - Unreleased
+## 0.2.3 - 2026-12-12
 
 - iOS: `beginRead()` delivers `TagDiscovered`. The module implemented both
   `readerSession(_:didDetectNDEFs:)` and `readerSession(_:didDetect:)`, and CoreNFC calls only
