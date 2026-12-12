@@ -1,0 +1,36 @@
+name: iOS
+
+# macOS minutes are shared across the organisation: run only when the Swift
+# sources, their tests or the core range change.
+on:
+  push:
+    branches: [main]
+    paths: ['ios/**', 'tests/ios/**', 'composer.json', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['ios/**', 'tests/ios/**', 'composer.json', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    name: NfcModule on iOS (Xcode 16.4)
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          coverage: none
+      - name: Resolve the PAM Native core
+        run: composer update --prefer-dist --no-dev --no-interaction --no-progress
+      - run: xcrun swift --version
+      - name: Compile for iOS 15.0 and run the delegate tests on a simulator
+        run: bash tests/ios/run.sh vendor/pushinbr/pam-native/ios "$RUNNER_TEMP/nfc"
