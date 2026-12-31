@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `availability()` completes when the platform call fails. The PHP side used to decode the
+  failure message as a wire map, so the callback never ran and the app got a "Wire payload is
+  truncated." error instead. A failure now completes with `Unavailable`.
+
 ## 0.2.3 - 2026-12-12
 
 - iOS: `beginRead()` delivers `TagDiscovered`. The module implemented both
