@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.4 - 2026-12-31
 
 - `availability()` completes when the platform call fails. The PHP side used to decode the
   failure message as a wire map, so the callback never ran and the app got a "Wire payload is
